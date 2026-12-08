@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Piano Espera</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#121214);--ink:light-dark(#17161a,#f1efe9);--mut:light-dark(#6b6a70,#9d9ca3);--card:light-dark(#fff,#1d1d21);--line:light-dark(#e3e1da,#2e2e34);--acc:#2b59ff;--ok:#18a058;--bad:#e5484d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header,main,footer{max-width:980px;margin:auto;padding:16px}
+h1{font-size:28px;margin:0 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input,textarea{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+button{cursor:pointer}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px}
+.mut{color:var(--mut);font-size:14px}
+#now{font-size:clamp(40px,10vw,72px);font-weight:700;line-height:1.05;margin:4px 0}
+#now.ok{color:var(--ok)}#now.bad{color:var(--bad)}
+#strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+#strip span{flex:none;padding:6px 10px;border-radius:8px;border:1px solid var(--line);font-size:14px}
+#strip span.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
+#bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:10px}#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#kbd{position:relative;height:150px;margin-top:12px;user-select:none;touch-action:manipulation}
+.k{position:absolute;top:0;border:1px solid #999;border-radius:0 0 6px 6px}
+.w{height:100%;background:#fff;z-index:1}.b{height:62%;background:#222;z-index:2}
+.k.t{background:#8fb0ff}.b.t{background:#2b59ff}
+.k.g{background:var(--ok)!important}.k.x{background:var(--bad)!important}
+.k small{position:absolute;bottom:4px;width:100%;text-align:center;font-size:10px;color:#555}
+textarea{width:100%;min-height:140px;font-family:ui-monospace,monospace;font-size:14px}
+pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Piano Espera</h1>
+  <div class="mut">A música só avança quando você toca a nota certa. Use o microfone (piano acústico) ou um teclado MIDI.</div>
+</header>
+<main>
+  <div class="row">
+    <select id="song" aria-label="Música"></select>
+    <button id="mic">🎤 Ligar microfone</button>
+    <button id="midi">Conectar MIDI</button>
+    <button id="reset">Recomeçar</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label class="mut">Sensibilidade <input id="sens" type="range" min="1" max="10" value="5"></label>
+    <label class="mut"><input id="oct" type="checkbox" checked> Aceitar a nota em outra oitava</label>
+    <label class="mut"><input id="names" type="checkbox" checked> Nomes em dó-ré-mi</label>
+  </div>
+
+  <div class="card">
+    <div class="mut" id="info"></div>
+    <div class="mut">Toque agora:</div>
+    <div id="now">—</div>
+    <div class="row mut"><span id="heard">Ouvindo: —</span> · <span id="stats"></span></div>
+    <div id="bar"><i></i></div>
+    <div class="mut" style="margin-top:10px">Próximas:</div>
+    <div id="strip"></div>
+    <div id="kbd"></div>
+  </div>
+
+  <details class="card">
+    <summary><b>Importar ou colaborar com uma música</b></summary>
+    <p class="mut">Cole um JSON no formato abaixo. Notas separadas por espaço; acorde com <code>+</code>; <code>|</code> marca compasso (ignorado). Para colaborar no repositório, salve o arquivo em <code>songs/</code> e abra um pull request.</p>
+<pre>{
+  "title": "Ode à Alegria",
+  "composer": "L. van Beethoven",
+  "arranger": "Seu nome",
+  "license": "Domínio público / CC BY 4.0",
+  "notes": "E4 E4 F4 G4 | G4 F4 E4 D4 | C4+E4 ..."
+}</pre>
+    <textarea id="json" placeholder="Cole o JSON aqui"></textarea>
+    <div class="row"><button id="load">Carregar</button><input type="file" id="file" accept=".json,application/json"><span id="err" class="mut"></span></div>
+  </details>
+</main>
+<footer class="mut">Protótipo. Microfone detecta uma nota por vez (acordes: toque as notas em sequência, ou use MIDI). Precisa de HTTPS (ex.: GitHub Pages).</footer>
+
+<script>
+{
+const SONGS=[
+ {title:"Ode à Alegria (tema)",composer:"L. van Beethoven",license:"Domínio público",notes:"E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4 D4 D4 | E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4 C4 C4"},
+ {title:"Brilha, brilha estrelinha",composer:"Tradicional",license:"Domínio público",notes:"C4 C4 G4 G4 A4 A4 G4 | F4 F4 E4 E4 D4 D4 C4 | G4 G4 F4 F4 E4 E4 D4 | G4 G4 F4 F4 E4 E4 D4 | C4 C4 G4 G4 A4 A4 G4 | F4 F4 E4 E4 D4 D4 C4"},
+ {title:"Frère Jacques",composer:"Tradicional",license:"Domínio público",notes:"C4 D4 E4 C4 | C4 D4 E4 C4 | E4 F4 G4 | E4 F4 G4 | G4 A4 G4 F4 E4 C4 | G4 A4 G4 F4 E4 C4 | C4 G3 C4 | C4 G3 C4"},
+ {title:"Exercício de acordes (Dó maior)",composer:"Exercício",license:"CC0",notes:"C4+E4+G4 F4+A4+C5 G4+B4+D5 C4+E4+G4 A3+C4+E4 D4+F4+A4 G3+B3+D4 C4+E4+G4"}
+];
+const LET=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SOL=['Dó','Dó♯','Ré','Ré♯','Mi','Fá','Fá♯','Sol','Sol♯','Lá','Lá♯','Si'];
+const $=id=>document.getElementById(id);
+const parseNote=s=>{const m=/^([A-Ga-g])([#b]?)(-?\d)$/.exec(s.trim());if(!m)throw new Error('Nota inválida: '+s);
+  return 12*(+m[3]+1)+{C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1].toUpperCase()]+(m[2]=='#'?1:m[2]=='b'?-1:0)};
+const nm=n=>($('names').checked?SOL:LET)[n%12]+(Math.floor(n/12)-1);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+let song,steps=[],idx=0,got=new Set(),errors=0,t0=0,lo=48,hi=83;
+
+function loadSong(s){
+  const st=s.notes.split(/\s+/).filter(x=>x&&x!=='|').map(tok=>tok.split('+').map(parseNote));
+  if(!st.length)throw new Error('Sem notas');
+  song=s;steps=st;const all=st.flat();
+  lo=Math.min(...all);hi=Math.max(...all);lo=lo-lo%12;hi=hi-hi%12+11;if(hi-lo<23)hi=lo+23;
+  buildKbd();reset();
+}
+function reset(){idx=0;got.clear();errors=0;t0=0;render()}
+function render(){
+  $('info').innerHTML=`<b>${esc(song.title)}</b> — ${esc(song.composer)}${song.arranger?' · arr. '+esc(song.arranger):''} · ${esc(song.license||'licença não informada')}`;
+  const done=idx>=steps.length;
+  $('now').textContent=done?'Fim! 🎉':steps[idx].map(nm).join(' + ');
+  $('stats').textContent=`Passo ${Math.min(idx+1,steps.length)}/${steps.length} · Erros: ${errors}`+(done&&t0?` · ${((performance.now()-t0)/1000).toFixed(1)} s`:'');
+  $('bar').firstChild.style.width=(100*idx/steps.length)+'%';
+  $('strip').innerHTML=steps.slice(idx,idx+10).map((s,i)=>`<span class="${i?'':'cur'}">${esc(s.map(nm).join('+'))}</span>`).join('');
+  document.querySelectorAll('.k').forEach(k=>{const n=+k.dataset.n;k.classList.toggle('t',!done&&steps[idx].includes(n));k.classList.toggle('g',got.has(n))});
+}
+function buildKbd(){
+  const kb=$('kbd');kb.innerHTML='';const whites=[];for(let n=lo;n<=hi;n++)if(![1,3,6,8,10].includes(n%12))whites.push(n);
+  const W=100/whites.length;
+  for(let n=lo;n<=hi;n++){const black=[1,3,6,8,10].includes(n%12);const d=document.createElement('div');d.dataset.n=n;
+    if(black){const wi=whites.indexOf(n-1);d.className='k b';d.style.left=((wi+1)*W-W*0.3)+'%';d.style.width=(W*0.6)+'%'}
+    else{const wi=whites.indexOf(n);d.className='k w';d.style.left=(wi*W)+'%';d.style.width=W+'%';if(n%12==0)d.innerHTML=`<small>${nm(n)}</small>`}
+    d.addEventListener('pointerdown',e=>{e.preventDefault();beep(n);played(n)});kb.appendChild(d)}
+}
+function flash(n,cls){const k=document.querySelector(`.k[data-n="${n}"]`);if(k){k.classList.add(cls);setTimeout(()=>k.classList.remove(cls),250)}
+  $('now').className=cls=='x'?'bad':'ok';setTimeout(()=>$('now').className='',250)}
+function played(n){
+  if(idx>=steps.length)return;if(!t0)t0=performance.now();
+  const tgt=steps[idx];let hit=tgt.includes(n)?n:null;
+  if(hit==null&&$('oct').checked)hit=tgt.find(t=>t%12==n%12&&!got.has(t))??null;
+  if(hit!=null){got.add(hit);flash(hit,'g');
+    if(tgt.every(t=>got.has(t))){idx++;got.clear()}
+  }else{errors++;flash(n,'x')}
+  render();
+}
+let ac;const ctx=()=>ac||(ac=new (window.AudioContext||window.webkitAudioContext)());
+function beep(n){try{const a=ctx(),o=a.createOscillator(),g=a.createGain();o.type='triangle';o.frequency.value=440*2**((n-69)/12);
+  g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.6);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.6)}catch(e){}}
+
+/* ---------- Microfone: detecção de altura por autocorrelação ---------- */
+let an,buf,micOn=false,stable=null,cnt=0,last=null,silent=0,prevRms=0;
+function pitch(b,sr){
+  let rms=0;for(const v of b)rms+=v*v;rms=Math.sqrt(rms/b.length);
+  const thr=0.002*(11-$('sens').value);if(rms<thr)return{f:-1,rms};
+  const N=b.length,maxLag=Math.min(N-1,Math.floor(sr/50)),c=new Float32Array(maxLag+1);
+  for(let l=0;l<=maxLag;l++){let s=0;for(let i=0;i<N-l;i++)s+=b[i]*b[i+l];c[l]=s}
+  let d=0;while(d<maxLag&&c[d]>c[d+1])d++;
+  let mv=-1,mp=-1;for(let l=d;l<=maxLag;l++)if(c[l]>mv){mv=c[l];mp=l}
+  if(mp<1||mv/c[0]<0.5||mp>=maxLag)return{f:-1,rms};
+  const x1=c[mp-1],x2=c[mp],x3=c[mp+1],a=(x1+x3-2*x2)/2,bb=(x3-x1)/2;
+  return{f:sr/(a?mp-bb/(2*a):mp),rms};
+}
+function loop(){
+  if(!micOn)return;an.getFloatTimeDomainData(buf);const{f,rms}=pitch(buf,ctx().sampleRate);
+  if(f>0){const n=Math.round(69+12*Math.log2(f/440));$('heard').textContent='Ouvindo: '+nm(n)+` (${f.toFixed(0)} Hz)`;
+    silent=0;if(n===stable)cnt++;else{stable=n;cnt=1}
+    const onset=rms>prevRms*1.8&&prevRms>0;
+    if(cnt>=3&&(n!==last||onset)){last=n;played(n)}
+  }else{if(++silent>4){last=null;stable=null;$('heard').textContent='Ouvindo: —'}}
+  prevRms=prevRms*0.7+rms*0.3;requestAnimationFrame(loop);
+}
+$('mic').onclick=async()=>{
+  if(micOn){micOn=false;$('mic').classList.remove('on');$('mic').textContent='🎤 Ligar microfone';return}
+  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const a=ctx();await a.resume();an=a.createAnalyser();an.fftSize=2048;buf=new Float32Array(an.fftSize);a.createMediaStreamSource(s).connect(an);
+    micOn=true;$('mic').classList.add('on');$('mic').textContent='🎤 Microfone ligado';loop();
+  }catch(e){$('heard').textContent='Microfone indisponível: '+e.message}
+};
+
+/* ---------- MIDI ---------- */
+$('midi').onclick=async()=>{
+  if(!navigator.requestMIDIAccess){$('heard').textContent='Este navegador não suporta Web MIDI (use Chrome/Edge).';return}
+  try{const acc=await navigator.requestMIDIAccess();const bind=()=>{let k=0;for(const i of acc.inputs.values()){k++;i.onmidimessage=e=>{const[s,n,v]=e.data;if((s&0xf0)==0x90&&v>0)played(n)}}
+      $('midi').textContent=k?`MIDI: ${k} conectado(s)`:'Nenhum teclado MIDI';$('midi').classList.toggle('on',k>0)};
+    bind();acc.onstatechange=bind;
+  }catch(e){$('heard').textContent='MIDI negado: '+e.message}
+};
+
+/* ---------- Músicas ---------- */
+$('song').innerHTML=SONGS.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`).join('');
+$('song').onchange=()=>loadSong(SONGS[$('song').value]);
+$('reset').onclick=reset;$('names').onchange=()=>{buildKbd();render()};
+function importText(t){try{const s=JSON.parse(t);if(!s.title||!s.notes)throw new Error('Faltam "title" ou "notes"');
+  loadSong(s);SONGS.push(s);$('song').insertAdjacentHTML('beforeend',`<option value="${SONGS.length-1}">${esc(s.title)}</option>`);$('song').value=SONGS.length-1;$('err').textContent='Carregada ✔'}
+  catch(e){$('err').textContent=e.message}}
+$('load').onclick=()=>importText($('json').value);
+$('file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(importText)};
+/* ?song=URL carrega um JSON externo (ex.: raw.githubusercontent.com) */
+const q=new URLSearchParams(location.search).get('song');
+if(q)fetch(q).then(r=>r.text()).then(importText).catch(e=>$('err').textContent=e.message);
+loadSong(SONGS[0]);
+}
+</script>
+</body>
+</html>
