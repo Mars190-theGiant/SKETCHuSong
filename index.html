@@ -45,6 +45,7 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
     <button id="reset">Recomeçar</button>
   </div>
   <div class="row" style="margin-top:8px">
+    <label class="mut">Andamento <input id="bpm" type="range" min="40" max="160" value="80"> <span id="bpmv">80</span> bpm</label>
     <label class="mut">Sensibilidade <input id="sens" type="range" min="1" max="10" value="5"></label>
     <label class="mut"><input id="oct" type="checkbox" checked> Aceitar a nota em outra oitava</label>
     <label class="mut"><input id="names" type="checkbox" checked> Nomes em dó-ré-mi</label>
@@ -54,6 +55,7 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
     <div class="mut" id="info"></div>
     <div class="mut">Toque agora:</div>
     <div id="now">—</div>
+    <div id="hold" style="opacity:0;height:6px;background:var(--line);border-radius:3px;overflow:hidden;transition:opacity .15s"><i style="display:block;height:100%;width:0;background:var(--ok)"></i></div>
     <div class="row mut"><span id="heard">Ouvindo: —</span> · <span id="stats"></span></div>
     <div id="bar"><i></i></div>
     <div class="mut" style="margin-top:10px">Próximas:</div>
@@ -63,13 +65,13 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
 
   <details class="card">
     <summary><b>Importar ou colaborar com uma música</b></summary>
-    <p class="mut">Cole um JSON no formato abaixo. Notas separadas por espaço; acorde com <code>+</code>; <code>|</code> marca compasso (ignorado). Para colaborar no repositório, salve o arquivo em <code>songs/</code> e abra um pull request.</p>
+    <p class="mut">Cole um JSON no formato abaixo. Notas separadas por espaço; acorde com <code>+</code>; duração em tempos depois de <code>:</code> (<code>E4:2</code> = mínima, <code>E4:0.5</code> = colcheia; sem <code>:</code> = 1 tempo); <code>|</code> marca compasso. Para colaborar no repositório, salve o arquivo em <code>songs/</code> e abra um pull request.</p>
 <pre>{
   "title": "Ode à Alegria",
   "composer": "L. van Beethoven",
   "arranger": "Seu nome",
   "license": "Domínio público / CC BY 4.0",
-  "notes": "E4 E4 F4 G4 | G4 F4 E4 D4 | C4+E4 ..."
+  "notes": "E4 E4 F4 G4 | E4:1.5 D4:0.5 D4:2 | C4+E4+G4:4"
 }</pre>
     <textarea id="json" placeholder="Cole o JSON aqui"></textarea>
     <div class="row"><button id="load">Carregar</button><input type="file" id="file" accept=".json,application/json"><span id="err" class="mut"></span></div>
@@ -80,10 +82,10 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
 <script>
 {
 const SONGS=[
- {title:"Ode à Alegria (tema)",composer:"L. van Beethoven",license:"Domínio público",notes:"E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4 D4 D4 | E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4 C4 C4"},
- {title:"Brilha, brilha estrelinha",composer:"Tradicional",license:"Domínio público",notes:"C4 C4 G4 G4 A4 A4 G4 | F4 F4 E4 E4 D4 D4 C4 | G4 G4 F4 F4 E4 E4 D4 | G4 G4 F4 F4 E4 E4 D4 | C4 C4 G4 G4 A4 A4 G4 | F4 F4 E4 E4 D4 D4 C4"},
- {title:"Frère Jacques",composer:"Tradicional",license:"Domínio público",notes:"C4 D4 E4 C4 | C4 D4 E4 C4 | E4 F4 G4 | E4 F4 G4 | G4 A4 G4 F4 E4 C4 | G4 A4 G4 F4 E4 C4 | C4 G3 C4 | C4 G3 C4"},
- {title:"Exercício de acordes (Dó maior)",composer:"Exercício",license:"CC0",notes:"C4+E4+G4 F4+A4+C5 G4+B4+D5 C4+E4+G4 A3+C4+E4 D4+F4+A4 G3+B3+D4 C4+E4+G4"}
+ {title:"Ode à Alegria (tema)",composer:"L. van Beethoven",license:"Domínio público",notes:"E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4:1.5 D4:0.5 D4:2 | E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4:1.5 C4:0.5 C4:2"},
+ {title:"Brilha, brilha estrelinha",composer:"Tradicional",license:"Domínio público",notes:"C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2 | G4 G4 F4 F4 | E4 E4 D4:2 | G4 G4 F4 F4 | E4 E4 D4:2 | C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2"},
+ {title:"Frère Jacques",composer:"Tradicional",license:"Domínio público",notes:"C4 D4 E4 C4 | C4 D4 E4 C4 | E4 F4 G4:2 | E4 F4 G4:2 | G4:0.5 A4:0.5 G4:0.5 F4:0.5 E4 C4 | G4:0.5 A4:0.5 G4:0.5 F4:0.5 E4 C4 | C4 G3 C4:2 | C4 G3 C4:2"},
+ {title:"Exercício de acordes (Dó maior)",composer:"Exercício",license:"CC0",notes:"C4+E4+G4:2 F4+A4+C5:2 G4+B4+D5:2 C4+E4+G4:2 A3+C4+E4:2 D4+F4+A4:2 G3+B3+D4:2 C4+E4+G4:2"}
 ];
 const LET=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const SOL=['Dó','Dó♯','Ré','Ré♯','Mi','Fá','Fá♯','Sol','Sol♯','Lá','Lá♯','Si'];
@@ -93,24 +95,29 @@ const parseNote=s=>{const m=/^([A-Ga-g])([#b]?)(-?\d)$/.exec(s.trim());if(!m)thr
 const nm=n=>($('names').checked?SOL:LET)[n%12]+(Math.floor(n/12)-1);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
-let song,steps=[],idx=0,got=new Set(),errors=0,t0=0,lo=48,hi=83;
+let song,steps=[],idx=0,got=new Set(),errors=0,t0=0,lo=48,hi=83,hold=null;
+const FIG={0.25:'𝅘𝅥𝅯',0.5:'♪',1:'♩',1.5:'♩.',2:'𝅗𝅥',3:'𝅗𝅥.',4:'𝅝'};
 
 function loadSong(s){
-  const st=s.notes.split(/\s+/).filter(x=>x&&x!=='|').map(tok=>tok.split('+').map(parseNote));
+  const st=s.notes.split(/\s+/).filter(x=>x&&x!=='|').map(tok=>{const[a,b]=tok.split(':');const d=b===undefined?1:parseFloat(b);if(!(d>0))throw new Error('Duração inválida: '+tok);return{n:a.split('+').map(parseNote),d}});
   if(!st.length)throw new Error('Sem notas');
-  song=s;steps=st;const all=st.flat();
+  song=s;steps=st;const all=st.flatMap(x=>x.n);
   lo=Math.min(...all);hi=Math.max(...all);lo=lo-lo%12;hi=hi-hi%12+11;if(hi-lo<23)hi=lo+23;
   buildKbd();reset();
 }
-function reset(){idx=0;got.clear();errors=0;t0=0;render()}
+function reset(){if(hold)cancelAnimationFrame(hold.raf);hold=null;idx=0;got.clear();errors=0;t0=0;render()}
+const beatMs=()=>60000/$('bpm').value;
+function startHold(){const ms=steps[idx].d*beatMs(),st=performance.now();hold={end:st+ms};$('hold').style.opacity=1;
+  const tick=()=>{const p=Math.min(1,(performance.now()-st)/ms);$('hold').firstChild.style.width=(p*100)+'%';
+    if(p<1)hold.raf=requestAnimationFrame(tick);else{hold=null;$('hold').style.opacity=0;$('hold').firstChild.style.width='0';idx++;got.clear();render()}};hold.raf=requestAnimationFrame(tick)}
 function render(){
   $('info').innerHTML=`<b>${esc(song.title)}</b> — ${esc(song.composer)}${song.arranger?' · arr. '+esc(song.arranger):''} · ${esc(song.license||'licença não informada')}`;
   const done=idx>=steps.length;
-  $('now').textContent=done?'Fim! 🎉':steps[idx].map(nm).join(' + ');
+  $('now').textContent=done?'Fim! 🎉':steps[idx].n.map(nm).join(' + ')+' '+(FIG[steps[idx].d]||steps[idx].d+' t');
   $('stats').textContent=`Passo ${Math.min(idx+1,steps.length)}/${steps.length} · Erros: ${errors}`+(done&&t0?` · ${((performance.now()-t0)/1000).toFixed(1)} s`:'');
   $('bar').firstChild.style.width=(100*idx/steps.length)+'%';
-  $('strip').innerHTML=steps.slice(idx,idx+10).map((s,i)=>`<span class="${i?'':'cur'}">${esc(s.map(nm).join('+'))}</span>`).join('');
-  document.querySelectorAll('.k').forEach(k=>{const n=+k.dataset.n;k.classList.toggle('t',!done&&steps[idx].includes(n));k.classList.toggle('g',got.has(n))});
+  $('strip').innerHTML=steps.slice(idx,idx+10).map((s,i)=>`<span class="${i?'':'cur'}" style="min-width:${Math.round(44*s.d)}px">${esc(s.n.map(nm).join('+'))} ${FIG[s.d]||''}</span>`).join('');
+  document.querySelectorAll('.k').forEach(k=>{const n=+k.dataset.n;k.classList.toggle('t',!done&&steps[idx].n.includes(n));k.classList.toggle('g',got.has(n))});
 }
 function buildKbd(){
   const kb=$('kbd');kb.innerHTML='';const whites=[];for(let n=lo;n<=hi;n++)if(![1,3,6,8,10].includes(n%12))whites.push(n);
@@ -123,11 +130,11 @@ function buildKbd(){
 function flash(n,cls){const k=document.querySelector(`.k[data-n="${n}"]`);if(k){k.classList.add(cls);setTimeout(()=>k.classList.remove(cls),250)}
   $('now').className=cls=='x'?'bad':'ok';setTimeout(()=>$('now').className='',250)}
 function played(n){
-  if(idx>=steps.length)return;if(!t0)t0=performance.now();
-  const tgt=steps[idx];let hit=tgt.includes(n)?n:null;
+  if(idx>=steps.length||hold)return;if(!t0)t0=performance.now();
+  const tgt=steps[idx].n;let hit=tgt.includes(n)?n:null;
   if(hit==null&&$('oct').checked)hit=tgt.find(t=>t%12==n%12&&!got.has(t))??null;
   if(hit!=null){got.add(hit);flash(hit,'g');
-    if(tgt.every(t=>got.has(t))){idx++;got.clear()}
+    if(tgt.every(t=>got.has(t))){startHold()}
   }else{errors++;flash(n,'x')}
   render();
 }
@@ -136,7 +143,7 @@ function beep(n){try{const a=ctx(),o=a.createOscillator(),g=a.createGain();o.typ
   g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.6);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.6)}catch(e){}}
 
 /* ---------- Microfone: detecção de altura por autocorrelação ---------- */
-let an,buf,micOn=false,stable=null,cnt=0,last=null,silent=0,prevRms=0;
+let an,buf,micOn=false,stable=null,cnt=0,last=null,silent=0,prevRms=0,lastT=0;
 function pitch(b,sr){
   let rms=0;for(const v of b)rms+=v*v;rms=Math.sqrt(rms/b.length);
   const thr=0.002*(11-$('sens').value);if(rms<thr)return{f:-1,rms};
@@ -153,7 +160,7 @@ function loop(){
   if(f>0){const n=Math.round(69+12*Math.log2(f/440));$('heard').textContent='Ouvindo: '+nm(n)+` (${f.toFixed(0)} Hz)`;
     silent=0;if(n===stable)cnt++;else{stable=n;cnt=1}
     const onset=rms>prevRms*1.8&&prevRms>0;
-    if(cnt>=3&&(n!==last||onset)){last=n;played(n)}
+    if(cnt>=3&&(n!==last||onset)&&performance.now()-lastT>180){last=n;lastT=performance.now();played(n)}
   }else{if(++silent>4){last=null;stable=null;$('heard').textContent='Ouvindo: —'}}
   prevRms=prevRms*0.7+rms*0.3;requestAnimationFrame(loop);
 }
@@ -177,7 +184,7 @@ $('midi').onclick=async()=>{
 /* ---------- Músicas ---------- */
 $('song').innerHTML=SONGS.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`).join('');
 $('song').onchange=()=>loadSong(SONGS[$('song').value]);
-$('reset').onclick=reset;$('names').onchange=()=>{buildKbd();render()};
+$('reset').onclick=reset;$('bpm').oninput=()=>$('bpmv').textContent=$('bpm').value;$('names').onchange=()=>{buildKbd();render()};
 function importText(t){try{const s=JSON.parse(t);if(!s.title||!s.notes)throw new Error('Faltam "title" ou "notes"');
   loadSong(s);SONGS.push(s);$('song').insertAdjacentHTML('beforeend',`<option value="${SONGS.length-1}">${esc(s.title)}</option>`);$('song').value=SONGS.length-1;$('err').textContent='Carregada ✔'}
   catch(e){$('err').textContent=e.message}}
